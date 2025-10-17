@@ -4,61 +4,26 @@
   <meta charset="UTF-8" />
   <title>Student Test & Code Entry</title>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background-color: #f5f5f5;
-    }
-    .wrap {
-      max-width: 800px;
-      margin: 40px auto;
-      background: #fff;
-      padding: 20px 30px;
-      border-radius: 10px;
-      box-shadow: 0 0 10px rgba(0,0,0,0.1);
-    }
+    body { font-family: Arial, sans-serif; background-color: #f5f5f5; }
+    .wrap { max-width: 800px; margin: 40px auto; background: #fff; padding: 20px 30px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
     h1, h2 { text-align: center; }
-    label {
-      display: block;
-      margin-top: 15px;
-      font-weight: bold;
-    }
-    input[type="number"], select, textarea {
-      width: 100%;
-      padding: 8px;
-      font-size: 16px;
-      margin-top: 5px;
-      box-sizing: border-box;
-    }
-    textarea {
-      height: 160px;
-      font-family: Consolas, Monaco, monospace;
-      margin-bottom: 15px;
-    }
-    button {
-      margin-top: 20px;
-      padding: 10px 20px;
-      font-size: 16px;
-      cursor: pointer;
-      background: #007acc;
-      color: white;
-      border: none;
-      border-radius: 5px;
-    }
+    label { display: block; margin-top: 15px; font-weight: bold; }
+    input[type="number"], select, textarea { width: 100%; padding: 8px; font-size: 16px; margin-top: 5px; box-sizing: border-box; }
+    textarea { height: 160px; font-family: Consolas, Monaco, monospace; margin-bottom: 15px; }
+    button { margin-top: 20px; padding: 10px 20px; font-size: 16px; cursor: pointer; background: #007acc; color: white; border: none; border-radius: 5px; }
     button:hover { background: #005fa3; }
-    pre {
-      background: #f5f5f5;
-      padding: 10px;
-      overflow-x: auto;
-      border-radius: 5px;
-    }
+    button[disabled] { opacity: 0.6; cursor: not-allowed; }
+    pre { background: #f5f5f5; padding: 10px; overflow-x: auto; border-radius: 5px; }
     p { margin-top: 20px; font-size: 16px; }
+    .toolbar { display: flex; align-items: center; gap: 12px; margin-top: 18px; margin-bottom: 6px; flex-wrap: wrap; }
+    .muted { color: #666; font-style: italic; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>Student Test & Code Data Entry</h1>
 
-    <!-- Dropdown for student names -->
+    <!-- Student -->
     <label for="studentName">Select Student:</label>
     <select id="studentName">
       <option value="">-- Choose a Student --</option>
@@ -98,15 +63,22 @@
     <label for="studentMark">Student’s Test Mark:</label>
     <input type="number" id="studentMark" value="36">
 
-    <!-- Overall Average input -->
+    <!-- Overall Average -->
     <label for="overallAverage">Overall Average to Date (%):</label>
     <input type="number" id="overallAverage" value="77" min="0" max="100" step="0.1">
 
-    <h2>Code Entry</h2>
-    <label for="codeInput1">Code Block 1 (cc):</label>
+    <!-- Load Comments toolbar -->
+    <div class="toolbar">
+      <button id="loadCcBtn" type="button">Load Comments</button>
+      <input id="ccFile" type="file" accept=".txt,.md,.csv,.json,text/plain" style="display:none">
+      <small id="ccFileMeta" class="muted">Load a .txt/.md file”.</small>
+    </div>
+
+    <h2>Comment Entry</h2>
+    <label for="codeInput1">Class Comment (cc):</label>
     <textarea id="codeInput1">This is some general comment for all parents to read</textarea>
 
-    <label for="codeInput2">Code Block 2 (sc):</label>
+    <label for="codeInput2">Student Specific Comment(sc):</label>
     <textarea id="codeInput2">This is a comment specific to the student</textarea>
 
     <button id="saveBtn">Save All Data</button>
@@ -114,7 +86,7 @@
 
     <p id="output"></p>
 
-    <h3>Preview of Code Blocks:</h3>
+    <h3>Preview of Update</h3>
     <pre id="preview1"></pre>
     <pre id="preview2"></pre>
   </div>
@@ -151,12 +123,15 @@
     };
 
     // --- Element references ---
-    const studentSelect   = document.getElementById("studentName");
-    const emailDisplay    = document.getElementById("parentEmailDisplay");
-    const saveBtn         = document.getElementById("saveBtn");
-    const emailBtn        = document.getElementById("emailBtn");
+    const studentSelect = document.getElementById("studentName");
+    const emailDisplay  = document.getElementById("parentEmailDisplay");
+    const saveBtn       = document.getElementById("saveBtn");
+    const emailBtn      = document.getElementById("emailBtn");
+    const loadCcBtn     = document.getElementById("loadCcBtn");
+    const ccFileInput   = document.getElementById("ccFile");
+    const ccFileMeta    = document.getElementById("ccFileMeta");
 
-    // --- Show parent emails when a student is selected ---
+    // --- Parent emails on selection ---
     function renderParentEmails() {
       const name = studentSelect.value;
       const emails = parentEmails[name];
@@ -173,12 +148,61 @@
     studentSelect.addEventListener("change", renderParentEmails);
     document.addEventListener("DOMContentLoaded", renderParentEmails);
 
-    // Utility: pad label/value lines so the summary looks tidy in plain text
+    // Utility: align label/value pairs in plain text
     function line(label, value) {
-      const padTo = 22; // adjust for alignment
+      const padTo = 22;
       const padded = (label + ":").padEnd(padTo, " ");
       return `${padded} ${value}`;
     }
+
+    // --- Load Comments (into codeInput1) ---
+    loadCcBtn.addEventListener("click", () => {
+      // Reset the input so selecting the same file triggers "change"
+      ccFileInput.value = "";
+      ccFileInput.click();
+    });
+
+    ccFileInput.addEventListener("change", () => {
+      const file = ccFileInput.files && ccFileInput.files[0];
+      if (!file) return;
+
+      // Disable Save while loading to avoid racing the async read
+      const prevSaveLabel = saveBtn.textContent;
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Loading comments…";
+
+      const KB = 1024;
+      if (file.size > 512 * KB) {
+        const go = confirm("This file is larger than 512 KB. Very long emails may be truncated in the compose window. Continue?");
+        if (!go) { 
+          saveBtn.disabled = false; 
+          saveBtn.textContent = prevSaveLabel; 
+          return; 
+        }
+      }
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          let text = (e.target.result || "");
+          // Strip UTF-8 BOM if present and normalize line endings
+          text = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+          const ccBox = document.getElementById("codeInput1");
+          ccBox.value = text;            // <-- populate textarea
+          ccBox.focus();                 // put caret there for visibility
+          ccFileMeta.textContent = `Loaded: ${file.name} (${Math.round(file.size / KB)} KB)`;
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = prevSaveLabel;
+        }
+      };
+      reader.onerror = () => {
+        alert("Failed to read file. Please try a plain text file (.txt).");
+        saveBtn.disabled = false;
+        saveBtn.textContent = prevSaveLabel;
+      };
+      reader.readAsText(file);
+    });
 
     // --- Email Parent(s): open Gmail compose ---
     emailBtn.addEventListener("click", () => {
@@ -187,23 +211,19 @@
       if (!name) return alert("Please select a student first.");
       if (!emails || emails.length === 0) return alert("No parent email found for this student.");
 
-      const totalScoreVal   = parseFloat(document.getElementById("totalScore").value) || 0;
-      const studentMarkVal  = parseFloat(document.getElementById("studentMark").value) || 0;
-      const percent         = totalScoreVal > 0 ? ((studentMarkVal / totalScoreVal) * 100).toFixed(1) : "0.0";
-      const overallAvgVal   = document.getElementById("overallAverage").value;
-      const overallText     = overallAvgVal !== "" ? `${overallAvgVal}%` : "N/A";
+      const totalScoreVal  = parseFloat(document.getElementById("totalScore").value) || 0;
+      const studentMarkVal = parseFloat(document.getElementById("studentMark").value) || 0;
+      const percent        = totalScoreVal > 0 ? ((studentMarkVal / totalScoreVal) * 100).toFixed(1) : "0.0";
+      const overallAvgVal  = document.getElementById("overallAverage").value;
+      const overallText    = overallAvgVal !== "" ? `${overallAvgVal}%` : "N/A";
 
       const ccVal = (document.getElementById("codeInput1").value || "").replace(/\r\n/g, "\n").trim();
       const scVal = (document.getElementById("codeInput2").value || "").replace(/\r\n/g, "\n").trim();
 
       const subject = `Progress Update for ${name}`;
-
-      // Professional, structured plain-text body.
-      // General comment (cc) moved to the very top as an opening note.
       const body = [
         `Dear Parent/Guardian of ${name},`,
         "",
-        // General comment first
         ccVal ? `Note: ${ccVal}` : "Note: (no general comment provided)",
         "",
         "Summary of Current Progress",
@@ -211,30 +231,28 @@
         line("Test Result", `${studentMarkVal} / ${totalScoreVal} (${percent}%)`),
         line("Overall Average", overallText),
         "",
-        // Specific comment (sc) follows the summary
-        "Teacher’s Specific Comment",
+        "Student Specific Comment",
         "--------------------------",
         scVal || "(no specific comment provided)",
         "",
-        "If you have any questions, please feel free to reply to this email.",
+        "As always, you have any questions or concerns, please feel free to email me at jameswright@pvnccdsb.on.ca",
         "",
         "Kind regards,",
         "James Wright",
-        "PVNCCDSB"
+        "Teacher Math/Computer Science"
       ].join("\n");
 
       const to  = encodeURIComponent(emails.join(","));
       const su  = encodeURIComponent(subject);
       const bo  = encodeURIComponent(body);
       const bcc = encodeURIComponent("jameswright@pvnccdsb.on.ca");
-
       const gmailComposeUrl =
         `https://mail.google.com/mail/?view=cm&fs=1&tf=1&to=${to}&bcc=${bcc}&su=${su}&body=${bo}`;
 
       window.open(gmailComposeUrl, "_blank", "noopener");
     });
 
-    // --- Save button (for preview) ---
+    // --- Save (preview) ---
     saveBtn.addEventListener("click", () => {
       const studentName   = studentSelect.value;
       const totalScore    = parseFloat(document.getElementById("totalScore").value) || 0;
@@ -256,7 +274,8 @@
         <strong>Test Result:</strong> ${studentMark} / ${totalScore} (${percent}%)<br>
         <strong>Overall Average to Date:</strong> ${overallText}<br>
         <strong>Lines in cc:</strong> ${cc.split('\\n').length}<br>
-        <strong>Lines in sc:</strong> ${sc.split('\\n').length}
+        <strong>Lines in sc:</strong> ${sc.split('\\n').length}<br>
+        <span class="muted">Tip: Use “Load Comments” to pull a .txt into Code Block 1.</span>
       `;
 
       document.getElementById("preview1").textContent = cc;
